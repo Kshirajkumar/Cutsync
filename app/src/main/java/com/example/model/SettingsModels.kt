@@ -40,6 +40,9 @@ data class KinSettingsState(
     val autoUseKinOpenRouter: Boolean = true,
     val keyProfiles: List<KinApiKeyProfile> = emptyList(),
     val activeKeyId: String? = null,
+    val creatorDisplayName: String = "",
+    val preferredNiche: String = "",
+    val hasCompletedSignUpOnboarding: Boolean = false,
 ) {
     val activeProfile: KinApiKeyProfile?
         get() = keyProfiles.firstOrNull { it.id == activeKeyId } ?: keyProfiles.firstOrNull()

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -80,6 +81,7 @@ fun SettingsScreen(
     userDisplayName: String,
     userEmail: String,
     onBack: () -> Unit,
+    onOpenLogout: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -98,40 +100,50 @@ fun SettingsScreen(
             .background(palette.background),
         contentAlignment = Alignment.TopCenter
     ) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 8.dp)
+            // Pinned Top Header Row
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.testTag("settings_back_button")
                 ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = palette.textPrimary
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "Settings",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "Appearance & Kin OpenRouter models",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = palette.textPrimary
+                    )
+                }
+                Column {
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "Appearance & Kin OpenRouter models",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
                 }
             }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp)
+                    .testTag("settings_list"),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
 
             // 1. Appearance Switcher
             item {
@@ -232,7 +244,7 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Prefer OpenRouter over Gemini",
+                                    text = "Prefer OpenRouter over Built-in AI",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = palette.textPrimary
                                 )
@@ -240,7 +252,7 @@ fun SettingsScreen(
                                     text = if (settings.isUsingOpenRouter) {
                                         "Active key routes Analyze & Remix requests."
                                     } else {
-                                        "Currently using Built-in Gemini Studio."
+                                        "Currently using Built-in CutSync Core AI."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary
@@ -253,7 +265,8 @@ fun SettingsScreen(
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = palette.onPrimaryAccent,
                                     checkedTrackColor = palette.primaryAccent
-                                )
+                                ),
+                                modifier = Modifier.testTag("kin_auto_switch")
                             )
                         }
                     }
@@ -309,7 +322,9 @@ fun SettingsScreen(
                                 focusedLabelColor = palette.textPrimary,
                                 cursorColor = palette.primaryAccent
                             ),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("key_label_input")
                         )
 
                         OutlinedTextField(
@@ -325,7 +340,10 @@ fun SettingsScreen(
                             singleLine = true,
                             visualTransformation = if (revealKeyInput) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
-                                IconButton(onClick = { revealKeyInput = !revealKeyInput }) {
+                                IconButton(
+                                    onClick = { revealKeyInput = !revealKeyInput },
+                                    modifier = Modifier.testTag("toggle_key_visibility_button")
+                                ) {
                                     Icon(
                                         imageVector = if (revealKeyInput) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                         contentDescription = if (revealKeyInput) "Hide API key" else "Show API key",
@@ -425,9 +443,70 @@ fun SettingsScreen(
                 }
             }
 
+            // 5. Account & Session Sign-Out
+            item {
+                val logoutInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    color = palette.surface,
+                    border = BorderStroke(1.dp, palette.hairline),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Account & Session",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = buildString {
+                                    append(userDisplayName.ifBlank { "Creator" })
+                                    if (userEmail.isNotBlank()) append(" · $userEmail")
+                                    if (settings.preferredNiche.isNotBlank()) append(" · ${settings.preferredNiche}")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenLogout,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, palette.errorAccent.copy(alpha = 0.5f)),
+                            interactionSource = logoutInteraction,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .bouncyPress(logoutInteraction)
+                                .testTag("settings_logout_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = null,
+                                tint = palette.errorAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Review Session & Sign Out",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.errorAccent,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
+}
 }
 
 @Composable
@@ -491,12 +570,17 @@ private fun KinKeyProfileCard(
                         OutlinedButton(
                             onClick = onSelectKey,
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, palette.hairline)
+                            border = BorderStroke(1.dp, palette.hairline),
+                            modifier = Modifier.testTag("use_key_${profile.id}")
                         ) {
                             Text("Use", color = palette.textPrimary, style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    IconButton(onClick = onRefreshModels, enabled = !isRefreshing) {
+                    IconButton(
+                        onClick = onRefreshModels,
+                        enabled = !isRefreshing,
+                        modifier = Modifier.testTag("refresh_models_${profile.id}")
+                    ) {
                         if (isRefreshing) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
@@ -511,7 +595,10 @@ private fun KinKeyProfileCard(
                             )
                         }
                     }
-                    IconButton(onClick = onDeleteKey) {
+                    IconButton(
+                        onClick = onDeleteKey,
+                        modifier = Modifier.testTag("delete_key_${profile.id}")
+                    ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = "Remove key",
@@ -564,7 +651,8 @@ private fun TopModelRow(
             .fillMaxWidth()
             .background(if (selected) palette.surfaceAlt.copy(alpha = 0.65f) else palette.surface)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onSelect)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("select_model_${model.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {

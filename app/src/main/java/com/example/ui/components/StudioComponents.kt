@@ -41,14 +41,18 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +66,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +77,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -137,13 +144,14 @@ fun ActiveEnginePill(
     val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
+        onClick = onClick,
         color = palette.surface,
         border = BorderStroke(1.dp, palette.hairline),
         shape = RoundedCornerShape(999.dp),
+        interactionSource = interactionSource,
         modifier = modifier
             .bouncyPress(interactionSource)
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .testTag("active_engine_pill")
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -159,7 +167,7 @@ fun ActiveEnginePill(
                 text = if (isKin && activeModel != null) {
                     "Kin · ${activeModel.displayName}"
                 } else {
-                    "Gemini Studio"
+                    "CutSync Core AI"
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textPrimary,
@@ -224,7 +232,10 @@ fun StepChecklistProgressCard(
                     )
                 }
                 if (onCancel != null) {
-                    TextButton(onClick = onCancel) {
+                    TextButton(
+                        onClick = onCancel,
+                        modifier = Modifier.testTag("cancel_pipeline_button")
+                    ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = "Cancel",
@@ -283,7 +294,8 @@ fun StepChecklistProgressCard(
                             OutlinedButton(
                                 onClick = onSwitchFastFallback,
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, palette.warningAccent.copy(alpha = 0.5f))
+                                border = BorderStroke(1.dp, palette.warningAccent.copy(alpha = 0.5f)),
+                                modifier = Modifier.testTag("switch_fast_model_button")
                             ) {
                                 Text(
                                     text = "Fast Model",
@@ -551,6 +563,17 @@ fun ResilientErrorCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = StudioTheme.colors
+    var cooldownSecondsLeft by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(10) }
+    var isCoolingDown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (cooldownSecondsLeft > 0) {
+            kotlinx.coroutines.delay(1000L)
+            cooldownSecondsLeft -= 1
+        }
+        isCoolingDown = false
+    }
+
     val icon = when (errorInfo.kind) {
         ErrorKind.NETWORK_OFFLINE -> Icons.Outlined.WifiOff
         ErrorKind.SLOW_TIMEOUT -> Icons.Outlined.Speed
@@ -561,7 +584,7 @@ fun ResilientErrorCard(
     Surface(
         color = palette.surface,
         border = BorderStroke(1.dp, palette.errorAccent.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -578,12 +601,20 @@ fun ResilientErrorCard(
                     tint = palette.errorAccent,
                     modifier = Modifier.size(18.dp)
                 )
-                Text(
-                    text = errorInfo.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textPrimary,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = errorInfo.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textPrimary
+                    )
+                    if (isCoolingDown) {
+                        Text(
+                            text = "Cooldown active: retry available in ${cooldownSecondsLeft}s",
+                            style = MonoTimecodeStyle,
+                            color = palette.warningAccent
+                        )
+                    }
+                }
             }
 
             FlowRow(
@@ -591,23 +622,37 @@ fun ResilientErrorCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = onRetry,
+                    onClick = {
+                        if (!isCoolingDown) {
+                            isCoolingDown = true
+                            cooldownSecondsLeft = 10
+                            onRetry()
+                        }
+                    },
+                    enabled = !isCoolingDown,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.inkButton,
-                        contentColor = palette.onInkButton
-                    )
+                        contentColor = palette.onInkButton,
+                        disabledContainerColor = palette.surfaceAlt,
+                        disabledContentColor = palette.textMuted
+                    ),
+                    modifier = Modifier.testTag("error_retry_button")
                 ) {
                     Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Retry", fontWeight = FontWeight.Medium)
+                    Text(
+                        text = if (isCoolingDown) "Cooldown (${cooldownSecondsLeft}s)" else "Retry Now",
+                        fontWeight = FontWeight.Medium
+                    )
                 }
 
                 if (errorInfo.canSwitchFastModel && onFastModelRetry != null) {
                     OutlinedButton(
                         onClick = onFastModelRetry,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, palette.hairline)
+                        border = BorderStroke(1.dp, palette.hairline),
+                        modifier = Modifier.testTag("error_fast_model_button")
                     ) {
                         Icon(Icons.Outlined.Bolt, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -619,7 +664,8 @@ fun ResilientErrorCard(
                     OutlinedButton(
                         onClick = onGeminiFallback,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, palette.hairline)
+                        border = BorderStroke(1.dp, palette.hairline),
+                        modifier = Modifier.testTag("error_gemini_fallback_button")
                     ) {
                         Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -631,7 +677,8 @@ fun ResilientErrorCard(
                     OutlinedButton(
                         onClick = onPickLocalClip,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, palette.hairline)
+                        border = BorderStroke(1.dp, palette.hairline),
+                        modifier = Modifier.testTag("error_pick_clip_button")
                     ) {
                         Icon(Icons.Outlined.VideoFile, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -643,7 +690,8 @@ fun ResilientErrorCard(
                     OutlinedButton(
                         onClick = onOpenKinSettings,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, palette.hairline)
+                        border = BorderStroke(1.dp, palette.hairline),
+                        modifier = Modifier.testTag("error_kin_settings_button")
                     ) {
                         Icon(Icons.Outlined.Settings, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -651,6 +699,62 @@ fun ResilientErrorCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun AnimatedThemeSwitchButton(
+    isDark: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = StudioTheme.colors
+    val rotation by animateFloatAsState(
+        targetValue = if (isDark) 360f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "theme_icon_rotation"
+    )
+    val scale by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "theme_icon_scale"
+    )
+    val interaction = remember { MutableInteractionSource() }
+
+    Surface(
+        color = palette.surfaceAlt,
+        border = BorderStroke(1.dp, palette.hairline),
+        shape = RoundedCornerShape(999.dp),
+        modifier = modifier
+            .bouncyPress(interaction, pressedScale = 0.92f)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onToggle
+            )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = if (isDark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                contentDescription = "Toggle Theme",
+                tint = palette.primaryAccent,
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(rotation)
+                    .scale(scale)
+            )
+            Text(
+                text = if (isDark) "Studio Dark" else "Daylight",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }

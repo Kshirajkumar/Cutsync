@@ -27,10 +27,33 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
+interface CutSyncDataRepository {
+    fun observeBlueprints(userId: String): Flow<List<StyleBlueprint>>
+    fun observeProjects(userId: String): Flow<List<RemixProject>>
+    suspend fun saveBlueprint(blueprint: StyleBlueprint): Result<String>
+    suspend fun deleteBlueprint(userId: String, blueprintId: String): Result<Unit>
+    suspend fun createProject(project: RemixProject): Result<String>
+    suspend fun updateProjectTimeline(
+        userId: String,
+        projectId: String,
+        title: String,
+        slots: List<TimelineSlot>,
+        colorMood: ColorMood,
+        captionPlacement: CaptionPlacement,
+        status: ProjectStatus = ProjectStatus.READY,
+    ): Result<Unit>
+    suspend fun markProjectExported(
+        userId: String,
+        projectId: String,
+        exportedUri: String,
+    ): Result<Unit>
+    suspend fun deleteProject(userId: String, projectId: String): Result<Unit>
+}
+
 class CutSyncRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth,
-) {
+) : CutSyncDataRepository {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -46,7 +69,7 @@ class CutSyncRepository(
         return uid
     }
 
-    fun observeBlueprints(userId: String): Flow<List<StyleBlueprint>> = flow {
+    override fun observeBlueprints(userId: String): Flow<List<StyleBlueprint>> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid/blueprints"
         emitAll(
@@ -75,7 +98,7 @@ class CutSyncRepository(
         )
     }
 
-    fun observeProjects(userId: String): Flow<List<RemixProject>> = flow {
+    override fun observeProjects(userId: String): Flow<List<RemixProject>> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid/projects"
         emitAll(
@@ -104,7 +127,7 @@ class CutSyncRepository(
         )
     }
 
-    suspend fun saveBlueprint(blueprint: StyleBlueprint): Result<String> {
+    override suspend fun saveBlueprint(blueprint: StyleBlueprint): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/blueprints"
         return try {
             val uid = requireUserId()
@@ -121,7 +144,7 @@ class CutSyncRepository(
         }
     }
 
-    suspend fun deleteBlueprint(userId: String, blueprintId: String): Result<Unit> {
+    override suspend fun deleteBlueprint(userId: String, blueprintId: String): Result<Unit> {
         val docPath = "users/$userId/blueprints/$blueprintId"
         return try {
             val uid = requireUserId(userId)
@@ -139,7 +162,7 @@ class CutSyncRepository(
         }
     }
 
-    suspend fun createProject(project: RemixProject): Result<String> {
+    override suspend fun createProject(project: RemixProject): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/projects"
         return try {
             val uid = requireUserId()
@@ -156,14 +179,14 @@ class CutSyncRepository(
         }
     }
 
-    suspend fun updateProjectTimeline(
+    override suspend fun updateProjectTimeline(
         userId: String,
         projectId: String,
         title: String,
         slots: List<TimelineSlot>,
         colorMood: ColorMood,
         captionPlacement: CaptionPlacement,
-        status: ProjectStatus = ProjectStatus.READY,
+        status: ProjectStatus,
     ): Result<Unit> {
         val docPath = "users/$userId/projects/$projectId"
         return try {
@@ -195,7 +218,7 @@ class CutSyncRepository(
         }
     }
 
-    suspend fun markProjectExported(
+    override suspend fun markProjectExported(
         userId: String,
         projectId: String,
         exportedUri: String,
@@ -223,7 +246,7 @@ class CutSyncRepository(
         }
     }
 
-    suspend fun deleteProject(userId: String, projectId: String): Result<Unit> {
+    override suspend fun deleteProject(userId: String, projectId: String): Result<Unit> {
         val docPath = "users/$userId/projects/$projectId"
         return try {
             val uid = requireUserId(userId)

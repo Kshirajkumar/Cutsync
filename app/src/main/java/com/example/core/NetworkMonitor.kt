@@ -12,7 +12,14 @@ enum class NetworkCondition {
 
 object NetworkMonitor {
 
+    @androidx.annotation.VisibleForTesting
+    internal var forceOnlineForTests: Boolean? = null
+
+    @androidx.annotation.VisibleForTesting
+    internal var forceFastNetworkForTests: Boolean? = null
+
     fun isOnline(context: Context): Boolean {
+        forceOnlineForTests?.let { return it }
         return try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 ?: return true
@@ -25,6 +32,7 @@ object NetworkMonitor {
     }
 
     fun isUnmeteredOrFast(context: Context): Boolean {
+        forceFastNetworkForTests?.let { return it }
         return try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 ?: return true

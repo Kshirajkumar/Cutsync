@@ -28,9 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdded
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.MovieCreation
@@ -50,6 +52,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,14 +73,17 @@ import com.example.model.BlueprintShot
 import com.example.model.KinSettingsState
 import com.example.model.StyleBlueprint
 import com.example.model.UiState
-import com.example.ui.components.ActiveEnginePill
 import com.example.ui.components.AnalysisSkeletonLoader
+import com.example.ui.components.HomeCreatorHeroCard
+import com.example.ui.components.HomeQuickStartShelf
+import com.example.ui.components.HomeRecentBlueprintsShelf
 import com.example.ui.components.ResilientErrorCard
 import com.example.ui.components.StepChecklistProgressCard
 import com.example.ui.components.bouncyPress
 import com.example.ui.theme.MonoTimecodeStyle
 import com.example.ui.theme.StudioTheme
 import com.example.viewmodel.CutSyncViewModel
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -86,11 +92,16 @@ fun AnalyzeScreen(
     kinSettings: KinSettingsState,
     onOpenRemixSetup: () -> Unit,
     onOpenSettings: () -> Unit,
+    userDisplayName: String = "Creator",
+    onOpenLibrary: () -> Unit = {},
+    onOpenStudio: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val palette = StudioTheme.colors
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
     val urlInput by viewModel.referenceUrlInput.collectAsStateWithLifecycle()
     val parsedLink by viewModel.parsedLink.collectAsStateWithLifecycle()
@@ -98,6 +109,12 @@ fun AnalyzeScreen(
     val analysisState by viewModel.analysisState.collectAsStateWithLifecycle()
     val analysisProgress by viewModel.analysisProgress.collectAsStateWithLifecycle()
     val activeBlueprint by viewModel.activeBlueprint.collectAsStateWithLifecycle()
+    val blueprintsState by viewModel.blueprintsState.collectAsStateWithLifecycle()
+    val projectsState by viewModel.projectsState.collectAsStateWithLifecycle()
+    val activeProject by viewModel.activeProject.collectAsStateWithLifecycle()
+
+    val savedBlueprints = (blueprintsState as? UiState.Success)?.data.orEmpty()
+    val savedProjects = (projectsState as? UiState.Success)?.data.orEmpty()
 
     val pickRefVideoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -117,40 +134,30 @@ fun AnalyzeScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp)
+                .testTag("analyze_list"),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            // 1. Personalized Creator Studio Hero Card
             item {
                 Spacer(modifier = Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.analyze_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = palette.textPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        ActiveEnginePill(
-                            kinSettings = kinSettings,
-                            onClick = onOpenSettings
-                        )
-                    }
-                    Text(
-                        text = "Paste a YouTube Short link or attach a saved clip to inspect its shot structure.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary
-                    )
-                }
+                HomeCreatorHeroCard(
+                    userDisplayName = userDisplayName,
+                    kinSettings = kinSettings,
+                    savedBlueprintsCount = savedBlueprints.size,
+                    savedProjectsCount = savedProjects.size,
+                    hasActiveStudioProject = activeProject != null,
+                    onOpenSettings = onOpenSettings,
+                    onOpenLibrary = onOpenLibrary,
+                    onOpenStudio = onOpenStudio
+                )
             }
 
-            // Reference Ingestion Panel
+            // 2. Reference Ingestion Panel
             item {
                 Surface(
                     color = palette.surface,
@@ -162,6 +169,45 @@ fun AnalyzeScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.analyze_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            AnimatedVisibility(
+                                visible = urlInput.isNotBlank() || pickedRefClip != null,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                val badgeLabel = when {
+                                    pickedRefClip != null -> "Clip ready"
+                                    parsedLink.type == ReferenceInputType.YOUTUBE_URL -> "YouTube Short"
+                                    parsedLink.type == ReferenceInputType.INSTAGRAM_REEL_URL -> "Instagram Reel"
+                                    else -> "Link entered"
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CheckCircle,
+                                        contentDescription = null,
+                                        tint = palette.successAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = badgeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.successAccent
+                                    )
+                                }
+                            }
+                        }
                         OutlinedTextField(
                             value = urlInput,
                             onValueChange = viewModel::onReferenceUrlChanged,
@@ -170,7 +216,10 @@ fun AnalyzeScreen(
                             singleLine = true,
                             trailingIcon = {
                                 if (urlInput.isNotEmpty()) {
-                                    IconButton(onClick = { viewModel.onReferenceUrlChanged("") }) {
+                                    IconButton(
+                                        onClick = { viewModel.onReferenceUrlChanged("") },
+                                        modifier = Modifier.testTag("clear_ref_url_button")
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Clear,
                                             contentDescription = "Clear link",
@@ -178,12 +227,15 @@ fun AnalyzeScreen(
                                         )
                                     }
                                 } else {
-                                    IconButton(onClick = {
-                                        val clipText = clipboard.getText()?.text.orEmpty()
-                                        if (clipText.isNotBlank()) {
-                                            viewModel.onReferenceUrlChanged(clipText)
-                                        }
-                                    }) {
+                                    IconButton(
+                                        onClick = {
+                                            val clipText = clipboard.getText()?.text.orEmpty()
+                                            if (clipText.isNotBlank()) {
+                                                viewModel.onReferenceUrlChanged(clipText)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("paste_ref_url_button")
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Outlined.ContentPaste,
                                             contentDescription = "Paste link from clipboard",
@@ -261,7 +313,10 @@ fun AnalyzeScreen(
                                         )
                                     }
                                 }
-                                IconButton(onClick = viewModel::clearReferenceClip) {
+                                IconButton(
+                                    onClick = viewModel::clearReferenceClip,
+                                    modifier = Modifier.testTag("clear_ref_clip_button")
+                                ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Clear,
                                         contentDescription = "Remove reference clip",
@@ -387,9 +442,33 @@ fun AnalyzeScreen(
                 item {
                     ShotSheetSection(shots = blueprint.shots)
                 }
-
-                item { Spacer(modifier = Modifier.height(24.dp)) }
             }
+
+            // 3. Curated 1-Tap Style Starters
+            item {
+                HomeQuickStartShelf(
+                    activeBlueprintTitle = activeBlueprint?.title,
+                    onSelectPreset = { preset ->
+                        viewModel.selectPresetBlueprint(preset, kinSettings.preferredNiche)
+                        scope.launch { listState.animateScrollToItem(2) }
+                    }
+                )
+            }
+
+            // 4. Recent Cloud Blueprints Quick Shelf
+            if (savedBlueprints.isNotEmpty()) {
+                item {
+                    HomeRecentBlueprintsShelf(
+                        blueprints = savedBlueprints,
+                        onSelectBlueprint = { bp ->
+                            viewModel.selectPresetBlueprint(bp, kinSettings.preferredNiche)
+                            scope.launch { listState.animateScrollToItem(2) }
+                        }
+                    )
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 }
@@ -499,20 +578,7 @@ private fun BlueprintSpecSheet(
 
             HorizontalDivider(color = palette.hairline)
 
-            // Spec Key-Value Notes
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SpecNoteRow(label = "Hook", value = blueprint.hookStrategy)
-                SpecNoteRow(label = "Color", value = blueprint.colorGradingProfile)
-                SpecNoteRow(label = "Audio", value = blueprint.audioCueSummary)
-                SpecNoteRow(label = "Captions", value = blueprint.captionStyle)
-            }
-
-            HorizontalDivider(color = palette.hairline)
-
-            // Action Footer
+            // Action Strip (prominent above technical notes & never obscured by bottom snackbars)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -570,6 +636,19 @@ private fun BlueprintSpecSheet(
                         maxLines = 1
                     )
                 }
+            }
+
+            HorizontalDivider(color = palette.hairline)
+
+            // Spec Key-Value Notes
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SpecNoteRow(label = "Hook", value = blueprint.hookStrategy)
+                SpecNoteRow(label = "Color", value = blueprint.colorGradingProfile)
+                SpecNoteRow(label = "Audio", value = blueprint.audioCueSummary)
+                SpecNoteRow(label = "Captions", value = blueprint.captionStyle)
             }
         }
     }

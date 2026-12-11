@@ -3,12 +3,12 @@ package com.example.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
-// Cinema Dark Neutral Ramp (Neutral Carbon & Ink — no blue-purple AI tint)
-val CinemaBlack = Color(0xFF0B0B0C)
-val CinemaSurface = Color(0xFF141416)
-val CinemaSurfaceAlt = Color(0xFF1C1C1F)
-val CinemaElevated = Color(0xFF252529)
-val CinemaHairline = Color(0xFF2C2C31)
+// Cinema Dark Neutral Ramp (Ultra-premium OLED Titanium Dark)
+val CinemaBlack = Color(0xFF070709)
+val CinemaSurface = Color(0xFF111114)
+val CinemaSurfaceAlt = Color(0xFF18181C)
+val CinemaElevated = Color(0xFF202025)
+val CinemaHairline = Color(0xFF282830)
 
 // Daylight Editorial Neutral Ramp (Warm Archival Paper & Stone)
 val DaylightPaper = Color(0xFFF6F5F2)

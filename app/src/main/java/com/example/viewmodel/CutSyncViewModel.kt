@@ -10,13 +10,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Transformer
 import com.example.core.NetworkCondition
 import com.example.core.NetworkMonitor
-import com.example.data.AiReelRepository
-import com.example.data.CutSyncRepository
+import com.example.data.AiReelService
+import com.example.data.CutSyncDataRepository
 import com.example.data.OpenRouterApiException
 import com.example.data.OpenRouterInferenceConfig
 import com.example.data.ParsedReferenceLink
 import com.example.data.ReferenceInputType
-import com.example.data.SettingsRepository
+import com.example.data.SettingsStore
 import com.example.data.YoutubeRequiresLocalClipOrGeminiException
 import com.example.media.ClipMetadata
 import com.example.media.Media3CompositionEngine
@@ -53,10 +53,13 @@ private const val TAG = "CutSyncViewModel"
 private const val SLOW_NETWORK_THRESHOLD_MS = 6_500L
 
 class CutSyncViewModel(
-    private val repository: CutSyncRepository,
-    private val aiRepository: AiReelRepository,
-    private val settingsRepository: SettingsRepository,
+    private val repository: CutSyncDataRepository,
+    private val aiRepository: AiReelService,
+    private val settingsRepository: SettingsStore,
     private val currentUserId: String,
+    private val clipInspector: suspend (Context, Uri, Int) -> ClipMetadata = { ctx, uri, maxFrames ->
+        VideoMetadataHelper.inspectClip(ctx, uri, maxFrames = maxFrames)
+    },
 ) : ViewModel() {
 
     val blueprintsState: StateFlow<UiState<List<StyleBlueprint>>> = repository
@@ -146,7 +149,7 @@ class CutSyncViewModel(
     fun onReferenceClipSelected(context: Context, uri: Uri) {
         viewModelScope.launch {
             try {
-                val meta = VideoMetadataHelper.inspectClip(context, uri, maxFrames = 2)
+                val meta = clipInspector(context, uri, 2)
                 _pickedReferenceClip.value = meta
             } catch (e: CancellationException) {
                 throw e
@@ -241,7 +244,7 @@ class CutSyncViewModel(
                 ),
                 PipelineStepItem(
                     id = "engine",
-                    title = if (openRouterConfig != null) "Routing via Kin OpenRouter" else "Connecting AI Studio Engine",
+                    title = if (openRouterConfig != null) "Routing via Kin OpenRouter" else "Connecting Creator Studio Engine",
                     subtitle = "Authenticating $engineLabel",
                     avgEstimatedSec = 2,
                     status = StepStatus.PENDING
@@ -447,6 +450,15 @@ class CutSyncViewModel(
         _remixBuildState.value = UiState.Idle
     }
 
+    fun selectPresetBlueprint(blueprint: StyleBlueprint, defaultTopic: String = "") {
+        _activeBlueprint.value = blueprint
+        _analysisState.value = UiState.Success(blueprint)
+        _remixBuildState.value = UiState.Idle
+        if (_remixTopic.value.isBlank() && defaultTopic.isNotBlank()) {
+            _remixTopic.value = defaultTopic.take(300)
+        }
+    }
+
     fun deleteBlueprint(blueprintId: String) {
         viewModelScope.launch {
             repository.deleteBlueprint(currentUserId, blueprintId)
@@ -461,7 +473,7 @@ class CutSyncViewModel(
         viewModelScope.launch {
             try {
                 val inspected = uris.take(12).map { uri ->
-                    VideoMetadataHelper.inspectClip(context, uri, maxFrames = 1)
+                    clipInspector(context, uri, 1)
                 }
                 _userClips.value = (_userClips.value + inspected).distinctBy { it.uri }.take(12)
             } catch (e: CancellationException) {
@@ -750,7 +762,7 @@ class CutSyncViewModel(
     fun relinkSlotClip(context: Context, index: Int, newUri: Uri) {
         viewModelScope.launch {
             try {
-                val meta = VideoMetadataHelper.inspectClip(context, newUri, maxFrames = 1)
+                val meta = clipInspector(context, newUri, 1)
                 updateSlot(index) { slot ->
                     val clampedEnd = minOf(slot.trimEndMs, meta.durationMs).coerceAtLeast(400L)
                     val clampedStart = slot.trimStartMs.coerceIn(0L, (clampedEnd - 350L).coerceAtLeast(0L))

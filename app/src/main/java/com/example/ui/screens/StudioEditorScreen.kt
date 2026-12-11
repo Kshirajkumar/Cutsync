@@ -270,43 +270,58 @@ fun StudioEditorScreen(
                                 )
                             }
                             Row {
-                                IconButton(onClick = {
-                                    if (safeSlotIndex > 0) {
-                                        viewModel.moveSlot(safeSlotIndex, safeSlotIndex - 1)
-                                        selectedSlotIndex = safeSlotIndex - 1
-                                    }
-                                }, enabled = selectedSlot.slotIndex > 0) {
+                                IconButton(
+                                    onClick = {
+                                        if (safeSlotIndex > 0) {
+                                            viewModel.moveSlot(safeSlotIndex, safeSlotIndex - 1)
+                                            selectedSlotIndex = safeSlotIndex - 1
+                                        }
+                                    },
+                                    enabled = selectedSlot.slotIndex > 0,
+                                    modifier = Modifier.testTag("move_slot_left_button")
+                                ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                         contentDescription = "Move cut earlier"
                                     )
                                 }
-                                IconButton(onClick = {
-                                    if (safeSlotIndex < project.slots.lastIndex) {
-                                        viewModel.moveSlot(safeSlotIndex, safeSlotIndex + 1)
-                                        selectedSlotIndex = safeSlotIndex + 1
-                                    }
-                                }, enabled = selectedSlot.slotIndex < project.slots.lastIndex) {
+                                IconButton(
+                                    onClick = {
+                                        if (safeSlotIndex < project.slots.lastIndex) {
+                                            viewModel.moveSlot(safeSlotIndex, safeSlotIndex + 1)
+                                            selectedSlotIndex = safeSlotIndex + 1
+                                        }
+                                    },
+                                    enabled = selectedSlot.slotIndex < project.slots.lastIndex,
+                                    modifier = Modifier.testTag("move_slot_right_button")
+                                ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                         contentDescription = "Move cut later"
                                     )
                                 }
-                                IconButton(onClick = {
-                                    relinkLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                                    )
-                                }) {
+                                IconButton(
+                                    onClick = {
+                                        relinkLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("replace_slot_button")
+                                ) {
                                     Icon(
                                         imageVector = Icons.Outlined.SwapHoriz,
                                         contentDescription = "Replace clip",
                                         tint = palette.textPrimary
                                     )
                                 }
-                                IconButton(onClick = {
-                                    viewModel.removeSlot(safeSlotIndex)
-                                    selectedSlotIndex = (safeSlotIndex - 1).coerceAtLeast(0)
-                                }, enabled = project.slots.size > 1) {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.removeSlot(safeSlotIndex)
+                                        selectedSlotIndex = (safeSlotIndex - 1).coerceAtLeast(0)
+                                    },
+                                    enabled = project.slots.size > 1,
+                                    modifier = Modifier.testTag("remove_slot_button")
+                                ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
                                         contentDescription = "Remove cut",
@@ -328,7 +343,8 @@ fun StudioEditorScreen(
                                         activeContentColor = palette.onInkButton,
                                         inactiveContainerColor = palette.surfaceAlt,
                                         inactiveContentColor = palette.textSecondary
-                                    )
+                                    ),
+                                    modifier = Modifier.testTag("inspector_tab_$idx")
                                 ) {
                                     Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -455,7 +471,8 @@ private fun TrimInspectorTab(
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = palette.inkButton,
                             selectedLabelColor = palette.onInkButton
-                        )
+                        ),
+                        modifier = Modifier.testTag("speed_chip_$spd")
                     )
                 }
             }
@@ -489,7 +506,8 @@ private fun MotionInspectorTab(
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = palette.inkButton,
                         selectedLabelColor = palette.onInkButton
-                    )
+                    ),
+                    modifier = Modifier.testTag("zoom_chip_${zoom.name}")
                 )
             }
         }
@@ -522,7 +540,8 @@ private fun GradeInspectorTab(
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = palette.inkButton,
                         selectedLabelColor = palette.onInkButton
-                    )
+                    ),
+                    modifier = Modifier.testTag("mood_chip_${mood.name}")
                 )
             }
         }
@@ -570,7 +589,8 @@ private fun CaptionInspectorTab(
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = palette.inkButton,
                             selectedLabelColor = palette.onInkButton
-                        )
+                        ),
+                        modifier = Modifier.testTag("caption_pos_${pos.name}")
                     )
                 }
             }
@@ -599,10 +619,11 @@ private fun StudioPreviewPlayer(project: RemixProject) {
     }
 
     val compositionPlayer = remember(context) {
-        CompositionPlayer.Builder(context).build()
+        runCatching { CompositionPlayer.Builder(context).build() }.getOrNull()
     }
 
     DisposableEffect(compositionPlayer, lifecycleOwner) {
+        val player = compositionPlayer ?: return@DisposableEffect onDispose {}
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -614,26 +635,27 @@ private fun StudioPreviewPlayer(project: RemixProject) {
         }
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
-                compositionPlayer.pause()
+                player.pause()
             }
         }
-        compositionPlayer.addListener(listener)
+        player.addListener(listener)
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
-            compositionPlayer.removeListener(listener)
-            compositionPlayer.release()
+            player.removeListener(listener)
+            player.release()
         }
     }
 
-    LaunchedEffect(compositionSignature, hasValidClips) {
+    LaunchedEffect(compositionSignature, hasValidClips, compositionPlayer) {
+        val player = compositionPlayer ?: return@LaunchedEffect
         if (!hasValidClips) return@LaunchedEffect
         previewError = null
         try {
             val comp = Media3CompositionEngine.buildComposition(project)
-            compositionPlayer.setComposition(comp)
-            compositionPlayer.repeatMode = Player.REPEAT_MODE_ALL
-            compositionPlayer.prepare()
+            player.setComposition(comp)
+            player.repeatMode = Player.REPEAT_MODE_ALL
+            player.prepare()
             durationMs = project.totalDurationMs
         } catch (e: Exception) {
             previewError = e.localizedMessage ?: "Could not prepare live preview."
@@ -641,8 +663,9 @@ private fun StudioPreviewPlayer(project: RemixProject) {
     }
 
     LaunchedEffect(isPlaying, compositionPlayer) {
+        val player = compositionPlayer ?: return@LaunchedEffect
         while (isPlaying) {
-            positionMs = compositionPlayer.currentPosition.coerceAtLeast(0L)
+            positionMs = player.currentPosition.coerceAtLeast(0L)
             delay(100L)
         }
     }
@@ -669,7 +692,7 @@ private fun StudioPreviewPlayer(project: RemixProject) {
                         .background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (hasValidClips) {
+                    if (hasValidClips && compositionPlayer != null) {
                         AndroidView(
                             factory = { ctx ->
                                 PlayerView(ctx).apply {
@@ -724,13 +747,14 @@ private fun StudioPreviewPlayer(project: RemixProject) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconButton(
                         onClick = {
-                            compositionPlayer.seekTo(0L)
+                            runCatching { compositionPlayer?.seekTo(0L) }
                             positionMs = 0L
                         },
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
                             .background(palette.surfaceAlt)
+                            .testTag("preview_restart_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Replay,
@@ -741,10 +765,13 @@ private fun StudioPreviewPlayer(project: RemixProject) {
                     }
                     IconButton(
                         onClick = {
-                            if (compositionPlayer.isPlaying) {
-                                compositionPlayer.pause()
-                            } else {
-                                compositionPlayer.play()
+                            val player = compositionPlayer ?: return@IconButton
+                            runCatching {
+                                if (player.isPlaying) {
+                                    player.pause()
+                                } else {
+                                    player.play()
+                                }
                             }
                         },
                         modifier = Modifier
@@ -938,6 +965,7 @@ private fun EmptyStudioState(
                     modifier = Modifier
                         .height(46.dp)
                         .bouncyPress(ctaInteraction)
+                        .testTag("empty_studio_cta")
                 ) {
                     Text(
                         text = "Analyze a Reference",

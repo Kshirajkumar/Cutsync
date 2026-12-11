@@ -32,6 +32,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 private const val TAG = "AiReelRepository"
@@ -75,7 +76,28 @@ class YoutubeRequiresLocalClipOrGeminiException(
     override val message: String = "OpenRouter models analyze uploaded video keyframes rather than direct YouTube URLs. Pick a local clip or tap 'Use Built-in Gemini' for YouTube Shorts links."
 ) : Exception(message)
 
-class AiReelRepository {
+interface AiReelService {
+    fun parseReferenceUrl(rawInput: String): ParsedReferenceLink
+    suspend fun analyzeReference(
+        context: Context,
+        pastedUrl: String,
+        localVideoUri: Uri?,
+        openRouterConfig: OpenRouterInferenceConfig? = null,
+        preferFastFallback: Boolean = false,
+        onStepEvent: (stepIndex: Int, message: String, chars: Int) -> Unit,
+    ): StyleBlueprint
+
+    suspend fun generateRemixPlan(
+        blueprint: StyleBlueprint,
+        clips: List<ClipMetadata>,
+        userTopic: String,
+        openRouterConfig: OpenRouterInferenceConfig? = null,
+        preferFastFallback: Boolean = false,
+        onStepEvent: (stepIndex: Int, message: String, chars: Int) -> Unit,
+    ): RemixProject
+}
+
+class AiReelRepository : AiReelService {
 
     private val blueprintSchema = Schema.obj(
         properties = mapOf(
@@ -201,7 +223,7 @@ class AiReelRepository {
         )
     }
 
-    fun parseReferenceUrl(rawInput: String): ParsedReferenceLink {
+    override fun parseReferenceUrl(rawInput: String): ParsedReferenceLink {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) return ParsedReferenceLink(ReferenceInputType.UNKNOWN_URL)
 
@@ -246,12 +268,12 @@ class AiReelRepository {
         return ParsedReferenceLink(ReferenceInputType.UNKNOWN_URL, originalUrl = trimmed)
     }
 
-    suspend fun analyzeReference(
+    override suspend fun analyzeReference(
         context: Context,
         pastedUrl: String,
         localVideoUri: Uri?,
-        openRouterConfig: OpenRouterInferenceConfig? = null,
-        preferFastFallback: Boolean = false,
+        openRouterConfig: OpenRouterInferenceConfig?,
+        preferFastFallback: Boolean,
         onStepEvent: (stepIndex: Int, message: String, chars: Int) -> Unit,
     ): StyleBlueprint {
         val parsed = parseReferenceUrl(pastedUrl)
@@ -384,12 +406,12 @@ class AiReelRepository {
         }
     }
 
-    suspend fun generateRemixPlan(
+    override suspend fun generateRemixPlan(
         blueprint: StyleBlueprint,
         clips: List<ClipMetadata>,
         userTopic: String,
-        openRouterConfig: OpenRouterInferenceConfig? = null,
-        preferFastFallback: Boolean = false,
+        openRouterConfig: OpenRouterInferenceConfig?,
+        preferFastFallback: Boolean,
         onStepEvent: (stepIndex: Int, message: String, chars: Int) -> Unit,
     ): RemixProject {
         require(clips.isNotEmpty()) { "Select at least one video clip to recreate this Reel." }
@@ -485,42 +507,49 @@ class AiReelRepository {
             }
             add(config.primaryModelId)
             config.fallbackModels.forEach { if (it.id !in this) add(it.id) }
-        }.distinct().take(3)
+        }.distinct().take(4)
 
         var lastError: Exception? = null
-        for ((idx, modelId) in orderedCandidates.withIndex()) {
-            try {
-                return withTimeout(if (idx == 0) 30_000L else 35_000L) {
-                    OpenRouterClient.generateVisionJson(
-                        apiKey = config.apiKey,
-                        modelId = modelId,
-                        systemPrompt = systemPrompt,
-                        userPrompt = userPrompt,
-                        frames = frames
-                    )
-                }
-            } catch (e: TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                lastError = OpenRouterApiException(408, "Model $modelId timed out on slow connection.", isTransient = true)
-                Log.w(TAG, "OpenRouter model $modelId timed out; trying fallback if available")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: OpenRouterApiException) {
-                lastError = e
-                // Auth (401/403) or insufficient credits (402) won't succeed on another OpenRouter model
-                if (e.statusCode in setOf(401, 402, 403) || !e.isTransient) {
+        for ((modelIdx, modelId) in orderedCandidates.withIndex()) {
+            val maxRetriesPerModel = 2
+            for (attempt in 0..maxRetriesPerModel) {
+                try {
+                    return withTimeout(if (modelIdx == 0 && attempt == 0) 30_000L else 38_000L) {
+                        OpenRouterClient.generateVisionJson(
+                            apiKey = config.apiKey,
+                            modelId = modelId,
+                            systemPrompt = systemPrompt,
+                            userPrompt = userPrompt,
+                            frames = frames
+                        )
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    lastError = OpenRouterApiException(408, "Model $modelId timed out on attempt ${attempt + 1}.", isTransient = true)
+                    Log.w(TAG, "OpenRouter model $modelId timed out (attempt ${attempt + 1})")
+                } catch (e: CancellationException) {
                     throw e
+                } catch (e: OpenRouterApiException) {
+                    lastError = e
+                    if (e.statusCode in setOf(401, 402, 403) || !e.isTransient) {
+                        throw e
+                    }
+                    Log.w(TAG, "OpenRouter model $modelId hit transient status ${e.statusCode} on attempt ${attempt + 1}; retrying or falling back")
+                } catch (e: Exception) {
+                    lastError = e
+                    if (attempt == maxRetriesPerModel) {
+                        break
+                    }
                 }
-                Log.w(TAG, "OpenRouter model $modelId hit transient status ${e.statusCode}; falling back")
-            } catch (e: Exception) {
-                lastError = e
-                throw e
+                if (attempt < maxRetriesPerModel) {
+                    delay(700L * (attempt + 1))
+                }
             }
         }
-        throw (lastError ?: OpenRouterApiException(503, "All OpenRouter fallback models failed."))
+        throw (lastError ?: OpenRouterApiException(503, "All OpenRouter retry and model fallback attempts failed. Please wait for cooldown and try again."))
     }
 
-    private fun parseBlueprintJson(
+    internal fun parseBlueprintJson(
         jsonString: String,
         platform: SourcePlatform,
         sourceUrl: String?,
@@ -570,7 +599,7 @@ class AiReelRepository {
         )
     }
 
-    private fun parseRemixJson(
+    internal fun parseRemixJson(
         jsonString: String,
         blueprint: StyleBlueprint,
         clips: List<ClipMetadata>,

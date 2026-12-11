@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,7 +88,8 @@ fun LibraryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp)
+                .testTag("library_list"),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
@@ -109,7 +111,8 @@ fun LibraryScreen(
                                 activeContentColor = palette.onInkButton,
                                 inactiveContainerColor = palette.surface,
                                 inactiveContentColor = palette.textSecondary
-                            )
+                            ),
+                            modifier = Modifier.testTag("library_tab_$idx")
                         ) {
                             Text(label)
                         }
@@ -259,7 +262,10 @@ private fun SavedBlueprintRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onDelete) {
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("delete_blueprint_${blueprint.id}")
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = "Delete blueprint",
@@ -295,6 +301,7 @@ private fun SavedBlueprintRow(
                 modifier = Modifier
                     .height(38.dp)
                     .bouncyPress(btnInteraction)
+                    .testTag("recreate_blueprint_${blueprint.id}")
             ) {
                 Icon(
                     imageVector = Icons.Outlined.MovieCreation,
@@ -344,7 +351,10 @@ private fun SavedProjectRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onDelete) {
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("delete_project_${project.id}")
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = "Delete project",
@@ -391,6 +401,7 @@ private fun SavedProjectRow(
                 modifier = Modifier
                     .weight(1f)
                     .bouncyPress(openInteraction)
+                    .testTag("open_project_${project.id}")
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -453,6 +464,7 @@ private fun EmptyLibraryCard(
                 modifier = Modifier
                     .height(46.dp)
                     .bouncyPress(ctaInteraction)
+                    .testTag("empty_library_cta")
             ) {
                 Text(ctaLabel, fontWeight = FontWeight.Medium)
             }

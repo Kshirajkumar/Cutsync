@@ -105,7 +105,8 @@ fun RemixSetupScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp)
+                .testTag("remix_list"),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
@@ -116,7 +117,10 @@ fun RemixSetupScreen(
                         .fillMaxWidth()
                         .padding(top = 8.dp)
                 ) {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("remix_back_button")
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back to blueprint",
@@ -285,7 +289,10 @@ fun RemixSetupScreen(
                                             color = palette.textSecondary
                                         )
                                     }
-                                    IconButton(onClick = { viewModel.removeUserClip(clip.uri) }) {
+                                    IconButton(
+                                        onClick = { viewModel.removeUserClip(clip.uri) },
+                                        modifier = Modifier.testTag("remove_user_clip_$idx")
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Close,
                                             contentDescription = "Remove clip",

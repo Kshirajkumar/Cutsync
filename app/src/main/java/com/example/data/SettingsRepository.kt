@@ -23,7 +23,30 @@ import java.util.UUID
 
 private val Context.cutSyncSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "cutsync_kin_settings")
 
-class SettingsRepository(private val context: Context) {
+interface SettingsStore {
+    val settingsFlow: Flow<KinSettingsState>
+    suspend fun getCurrentSettings(): KinSettingsState
+    suspend fun setThemePreference(preference: ThemePreference)
+    suspend fun setUserInKin(inKin: Boolean)
+    suspend fun setAutoUseKinOpenRouter(autoUse: Boolean)
+    suspend fun addKinOpenRouterKey(
+        label: String,
+        rawApiKey: String,
+        topFiveModels: List<OpenRouterModelOption>,
+    ): KinApiKeyProfile
+    suspend fun selectActiveKey(keyId: String)
+    suspend fun selectModelForKey(keyId: String, modelId: String)
+    suspend fun updateTopFiveModelsForKey(keyId: String, topFiveModels: List<OpenRouterModelOption>)
+    suspend fun removeKey(keyId: String)
+    suspend fun saveCreatorOnboardingProfile(
+        displayName: String,
+        niche: String,
+        enrollInKin: Boolean,
+    )
+    fun decryptProfileKey(profile: KinApiKeyProfile): String
+}
+
+class SettingsRepository(private val context: Context) : SettingsStore {
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -33,9 +56,12 @@ class SettingsRepository(private val context: Context) {
         val AUTO_USE_KIN_OPENROUTER = booleanPreferencesKey("auto_use_kin_openrouter")
         val KEY_PROFILES_JSON = stringPreferencesKey("kin_key_profiles_json")
         val ACTIVE_KEY_ID = stringPreferencesKey("kin_active_key_id")
+        val CREATOR_DISPLAY_NAME = stringPreferencesKey("creator_display_name")
+        val PREFERRED_NICHE = stringPreferencesKey("creator_preferred_niche")
+        val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_signup_onboarding")
     }
 
-    val settingsFlow: Flow<KinSettingsState> = context.cutSyncSettingsDataStore.data
+    override val settingsFlow: Flow<KinSettingsState> = context.cutSyncSettingsDataStore.data
         .catch { exception ->
             if (exception is IOException) {
                 emit(androidx.datastore.preferences.core.emptyPreferences())
@@ -61,31 +87,34 @@ class SettingsRepository(private val context: Context) {
                 isUserInKin = prefs[Keys.IS_USER_IN_KIN] ?: false,
                 autoUseKinOpenRouter = prefs[Keys.AUTO_USE_KIN_OPENROUTER] ?: true,
                 keyProfiles = profiles,
-                activeKeyId = prefs[Keys.ACTIVE_KEY_ID]
+                activeKeyId = prefs[Keys.ACTIVE_KEY_ID],
+                creatorDisplayName = prefs[Keys.CREATOR_DISPLAY_NAME].orEmpty(),
+                preferredNiche = prefs[Keys.PREFERRED_NICHE].orEmpty(),
+                hasCompletedSignUpOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false
             )
         }
 
-    suspend fun getCurrentSettings(): KinSettingsState = settingsFlow.first()
+    override suspend fun getCurrentSettings(): KinSettingsState = settingsFlow.first()
 
-    suspend fun setThemePreference(preference: ThemePreference) {
+    override suspend fun setThemePreference(preference: ThemePreference) {
         context.cutSyncSettingsDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = preference.name
         }
     }
 
-    suspend fun setUserInKin(inKin: Boolean) {
+    override suspend fun setUserInKin(inKin: Boolean) {
         context.cutSyncSettingsDataStore.edit { prefs ->
             prefs[Keys.IS_USER_IN_KIN] = inKin
         }
     }
 
-    suspend fun setAutoUseKinOpenRouter(autoUse: Boolean) {
+    override suspend fun setAutoUseKinOpenRouter(autoUse: Boolean) {
         context.cutSyncSettingsDataStore.edit { prefs ->
             prefs[Keys.AUTO_USE_KIN_OPENROUTER] = autoUse
         }
     }
 
-    suspend fun addKinOpenRouterKey(
+    override suspend fun addKinOpenRouterKey(
         label: String,
         rawApiKey: String,
         topFiveModels: List<OpenRouterModelOption>,
@@ -114,7 +143,7 @@ class SettingsRepository(private val context: Context) {
         return profile
     }
 
-    suspend fun selectActiveKey(keyId: String) {
+    override suspend fun selectActiveKey(keyId: String) {
         context.cutSyncSettingsDataStore.edit { prefs ->
             prefs[Keys.ACTIVE_KEY_ID] = keyId
             prefs[Keys.IS_USER_IN_KIN] = true
@@ -122,7 +151,7 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun selectModelForKey(keyId: String, modelId: String) {
+    override suspend fun selectModelForKey(keyId: String, modelId: String) {
         context.cutSyncSettingsDataStore.edit { prefs ->
             val current = decodeProfiles(prefs[Keys.KEY_PROFILES_JSON])
             val updated = current.map { profile ->
@@ -136,7 +165,7 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun updateTopFiveModelsForKey(keyId: String, topFiveModels: List<OpenRouterModelOption>) {
+    override suspend fun updateTopFiveModelsForKey(keyId: String, topFiveModels: List<OpenRouterModelOption>) {
         val capped = topFiveModels.take(5)
         context.cutSyncSettingsDataStore.edit { prefs ->
             val current = decodeProfiles(prefs[Keys.KEY_PROFILES_JSON])
@@ -156,7 +185,7 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun removeKey(keyId: String) {
+    override suspend fun removeKey(keyId: String) {
         context.cutSyncSettingsDataStore.edit { prefs ->
             val current = decodeProfiles(prefs[Keys.KEY_PROFILES_JSON])
             val updated = current.filterNot { it.id == keyId }
@@ -172,7 +201,28 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    fun decryptProfileKey(profile: KinApiKeyProfile): String {
+    override suspend fun saveCreatorOnboardingProfile(
+        displayName: String,
+        niche: String,
+        enrollInKin: Boolean,
+    ) {
+        context.cutSyncSettingsDataStore.edit { prefs ->
+            val cleanName = displayName.trim().take(48)
+            val cleanNiche = niche.trim().take(60)
+            if (cleanName.isNotEmpty()) {
+                prefs[Keys.CREATOR_DISPLAY_NAME] = cleanName
+            }
+            if (cleanNiche.isNotEmpty()) {
+                prefs[Keys.PREFERRED_NICHE] = cleanNiche
+            }
+            if (enrollInKin) {
+                prefs[Keys.IS_USER_IN_KIN] = true
+            }
+            prefs[Keys.HAS_COMPLETED_ONBOARDING] = true
+        }
+    }
+
+    override fun decryptProfileKey(profile: KinApiKeyProfile): String {
         return try {
             CryptoHelper.decrypt(profile.encryptedKey)
         } catch (_: Exception) {

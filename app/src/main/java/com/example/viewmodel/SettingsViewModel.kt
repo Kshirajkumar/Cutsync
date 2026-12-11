@@ -6,10 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.NetworkMonitor
 import com.example.data.OpenRouterApiException
 import com.example.data.OpenRouterClient
-import com.example.data.SettingsRepository
+import com.example.data.SettingsStore
 import com.example.model.ErrorKind
 import com.example.model.KinApiKeyProfile
 import com.example.model.KinSettingsState
+import com.example.model.OpenRouterModelOption
 import com.example.model.RichErrorInfo
 import com.example.model.ThemePreference
 import com.example.model.UiState
@@ -22,7 +23,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
-    private val settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsStore,
+    private val openRouterValidator: suspend (String) -> Result<List<OpenRouterModelOption>> =
+        OpenRouterClient::validateAndFetchTopFiveVisionModels,
 ) : ViewModel() {
 
     val settingsState: StateFlow<KinSettingsState> = settingsRepository.settingsFlow
@@ -77,7 +80,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             _keyOperationState.value = UiState.Streaming("Validating OpenRouter key & curating top 5 vision+text models...")
             try {
-                val modelsResult = OpenRouterClient.validateAndFetchTopFiveVisionModels(rawApiKey)
+                val modelsResult = openRouterValidator(rawApiKey)
                 modelsResult.onSuccess { topFive ->
                     val savedProfile = settingsRepository.addKinOpenRouterKey(
                         label = label,
@@ -134,7 +137,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             _refreshingKeyId.value = profile.id
             try {
-                OpenRouterClient.validateAndFetchTopFiveVisionModels(rawKey)
+                openRouterValidator(rawKey)
                     .onSuccess { freshTopFive ->
                         settingsRepository.updateTopFiveModelsForKey(profile.id, freshTopFive)
                         _settingsBanner.value = "Refreshed top 5 Vision+Text models for ${profile.label}."
@@ -152,6 +155,23 @@ class SettingsViewModel(
         viewModelScope.launch {
             settingsRepository.removeKey(keyId)
             _settingsBanner.value = "Removed OpenRouter key from local Kin vault."
+        }
+    }
+
+    fun completeCreatorOnboarding(
+        displayName: String,
+        niche: String,
+        enrollInKin: Boolean,
+    ) {
+        viewModelScope.launch {
+            settingsRepository.saveCreatorOnboardingProfile(
+                displayName = displayName,
+                niche = niche,
+                enrollInKin = enrollInKin
+            )
+            if (displayName.isNotBlank()) {
+                _settingsBanner.value = "Welcome to CutSync, ${displayName.trim()}."
+            }
         }
     }
 

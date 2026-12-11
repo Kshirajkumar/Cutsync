@@ -25,13 +25,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.MonoTimecodeStyle
 import com.example.ui.theme.StudioTheme
@@ -40,6 +45,59 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 private val EditorialEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+@Composable
+fun CutSyncLogoMark(
+    size: Dp = 28.dp,
+    modifier: Modifier = Modifier,
+) {
+    val palette = StudioTheme.colors
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val strokeW = (w * 0.105f).coerceAtLeast(1.8f)
+
+        // Vertical 9:16 cinema frame bounds inside square
+        val frameW = w * 0.56f
+        val frameH = h * 0.86f
+        val left = (w - frameW) / 2f
+        val top = (h - frameH) / 2f
+        val radius = CornerRadius(w * 0.11f, w * 0.11f)
+
+        drawRoundRect(
+            color = palette.textPrimary,
+            topLeft = Offset(left, top),
+            size = Size(frameW, frameH),
+            cornerRadius = radius,
+            style = Stroke(width = strokeW)
+        )
+
+        // Diagonal razor sync cut across the frame
+        val cutPath = Path().apply {
+            moveTo(left - w * 0.12f, top + frameH * 0.34f)
+            lineTo(left + frameW + w * 0.12f, top + frameH * 0.72f)
+        }
+        drawPath(
+            path = cutPath,
+            color = palette.background,
+            style = Stroke(width = strokeW * 1.9f, cap = StrokeCap.Round)
+        )
+        drawLine(
+            color = palette.textPrimary,
+            start = Offset(left - w * 0.08f, top + frameH * 0.34f),
+            end = Offset(left + frameW + w * 0.08f, top + frameH * 0.72f),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Round
+        )
+
+        // Precision vermilion tally dot in top-right quadrant
+        drawCircle(
+            color = palette.primaryAccent,
+            radius = (w * 0.09f).coerceAtLeast(2f),
+            center = Offset(left + frameW * 0.72f, top + frameH * 0.24f)
+        )
+    }
+}
 
 @Composable
 fun CinemaLaunchOverlay(
@@ -104,9 +162,9 @@ fun CinemaLaunchOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Crisp 9:16 Viewfinder Reticle Mark
+            // Crisp 9:16 Viewfinder Reticle + Split CutSync Emblem
             Box(
-                modifier = Modifier.size(width = 88.dp, height = 128.dp),
+                modifier = Modifier.size(width = 96.dp, height = 128.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -120,48 +178,25 @@ fun CinemaLaunchOverlay(
                     val strokeW = 2.dp.toPx()
                     val strokeColor = palette.textPrimary.copy(alpha = p)
 
-                    // Top-left bracket
                     drawLine(strokeColor, Offset(left, top), Offset(left + bracketLen, top), strokeW, StrokeCap.Square)
                     drawLine(strokeColor, Offset(left, top), Offset(left, top + bracketLen), strokeW, StrokeCap.Square)
-
-                    // Top-right bracket
                     drawLine(strokeColor, Offset(right, top), Offset(right - bracketLen, top), strokeW, StrokeCap.Square)
                     drawLine(strokeColor, Offset(right, top), Offset(right, top + bracketLen), strokeW, StrokeCap.Square)
-
-                    // Bottom-left bracket
                     drawLine(strokeColor, Offset(left, bottom), Offset(left + bracketLen, bottom), strokeW, StrokeCap.Square)
                     drawLine(strokeColor, Offset(left, bottom), Offset(left, bottom - bracketLen), strokeW, StrokeCap.Square)
-
-                    // Bottom-right bracket
                     drawLine(strokeColor, Offset(right, bottom), Offset(right - bracketLen, bottom), strokeW, StrokeCap.Square)
                     drawLine(strokeColor, Offset(right, bottom), Offset(right, bottom - bracketLen), strokeW, StrokeCap.Square)
-
-                    // Center playhead hairline
-                    val midY = size.height / 2f
-                    val lineHalf = (size.width * 0.24f) * wordReveal.value
-                    drawLine(
-                        color = palette.primaryAccent.copy(alpha = wordReveal.value),
-                        start = Offset(size.width / 2f - lineHalf, midY),
-                        end = Offset(size.width / 2f + lineHalf, midY),
-                        strokeWidth = 1.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
                 }
 
-                // Single tally indicator inside frame
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(18.dp)
-                        .alpha(wordReveal.value),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(palette.primaryAccent, CircleShape)
-                    )
-                }
+                CutSyncLogoMark(
+                    size = 56.dp,
+                    modifier = Modifier.graphicsLayer {
+                        val s = 0.85f + (0.15f * wordReveal.value)
+                        scaleX = s
+                        scaleY = s
+                        alpha = wordReveal.value
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(22.dp))

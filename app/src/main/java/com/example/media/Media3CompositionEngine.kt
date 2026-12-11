@@ -226,7 +226,7 @@ object Media3CompositionEngine {
         onProgress: (Int) -> Unit,
         onComplete: (contentUri: String, displayName: String) -> Unit,
         onError: (String) -> Unit,
-    ): Transformer {
+    ): Transformer? {
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val safeName = project.title
             .replace(Regex("[^a-zA-Z0-9_-]"), "_")
@@ -289,9 +289,16 @@ object Media3CompositionEngine {
             })
             .build()
 
-        transformer.start(composition, tempOutputFile.absolutePath)
-        mainHandler.postDelayed(progressRunnable, 250L)
-        return transformer
+        return try {
+            transformer.start(composition, tempOutputFile.absolutePath)
+            mainHandler.postDelayed(progressRunnable, 250L)
+            transformer
+        } catch (e: Exception) {
+            isFinished = true
+            mainHandler.removeCallbacks(progressRunnable)
+            onError(e.localizedMessage ?: "Unable to start MP4 export for the selected clips.")
+            null
+        }
     }
 
     private fun publishToMediaStoreOrProvider(
