@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "StyleBlueprint": {
+      "title": "StyleBlueprint",
+      "description": "AI-extracted editing DNA blueprint from a reference YouTube Short or uploaded Reel clip",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Blueprint display title"
+        },
+        "sourcePlatform": {
+          "type": "string",
+          "enum": ["YOUTUBE_SHORTS", "INSTAGRAM_REEL", "UPLOADED_CLIP"],
+          "description": "Origin platform of the analyzed reference"
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "Optional pasted YouTube or Instagram reference URL"
+        },
+        "totalDurationMs": {
+          "type": "integer",
+          "description": "Total target duration in milliseconds"
+        },
+        "aspectRatio": {
+          "type": "string",
+          "description": "Video aspect ratio such as 9:16"
+        },
+        "pacingStyle": {
+          "type": "string",
+          "description": "Overall editing rhythm description"
+        },
+        "estimatedBpm": {
+          "type": "integer",
+          "description": "Estimated cut cadence / audio tempo in BPM"
+        },
+        "hookStrategy": {
+          "type": "string",
+          "description": "First 1-3 second viewer retention hook technique"
+        },
+        "colorGradingProfile": {
+          "type": "string",
+          "description": "Color mood, contrast, and lighting profile"
+        },
+        "audioCueSummary": {
+          "type": "string",
+          "description": "Audio sync, beat drop, and voiceover cue breakdown"
+        },
+        "captionStyle": {
+          "type": "string",
+          "description": "Kinetic typography, placement, and text rhythm style"
+        },
+        "overallSummary": {
+          "type": "string",
+          "description": "Concise summary of the editing style"
+        },
+        "shots": {
+          "type": "array",
+          "description": "Ordered shot-by-shot timeline breakdown (1 to 30 shots)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "sourcePlatform",
+        "totalDurationMs",
+        "aspectRatio",
+        "pacingStyle",
+        "estimatedBpm",
+        "hookStrategy",
+        "colorGradingProfile",
+        "audioCueSummary",
+        "captionStyle",
+        "overallSummary",
+        "shots",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RemixProject": {
+      "title": "RemixProject",
+      "description": "Creator's remixed 9:16 timeline project mapped onto a StyleBlueprint",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID"
+        },
+        "blueprintId": {
+          "type": "string",
+          "description": "ID of the parent StyleBlueprint"
+        },
+        "blueprintTitle": {
+          "type": "string",
+          "description": "Denormalized title of the StyleBlueprint"
+        },
+        "title": {
+          "type": "string",
+          "description": "Project title"
+        },
+        "userTopic": {
+          "type": "string",
+          "description": "Creator niche or topic prompt used for caption adaptation"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "READY", "EXPORTED"],
+          "description": "Current project lifecycle status"
+        },
+        "colorMood": {
+          "type": "string",
+          "enum": ["NEUTRAL", "WARM_POP", "COOL_CINEMA", "HIGH_CONTRAST"],
+          "description": "Color grade preset applied in Media3 Composition"
+        },
+        "captionPlacement": {
+          "type": "string",
+          "enum": ["TOP", "CENTER", "BOTTOM"],
+          "description": "Vertical placement of burned-in overlay captions"
+        },
+        "slots": {
+          "type": "array",
+          "description": "Ordered editable timeline slots (1 to 30 slots)"
+        },
+        "lastExportedUri": {
+          "type": "string",
+          "description": "Optional MediaStore content URI of last exported MP4"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "blueprintId",
+        "blueprintTitle",
+        "title",
+        "userTopic",
+        "status",
+        "colorMood",
+        "captionPlacement",
+        "slots",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/blueprints/{blueprintId}": {
+      "schema": {
+        "$ref": "#/entities/StyleBlueprint"
+      },
+      "description": "Per-user saved Reel and YouTube Shorts editing DNA blueprints"
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/RemixProject"
+      },
+      "description": "Per-user editable remix timeline projects"
+    }
+  }
+}

@@ -1,0 +1,150 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPlatform(platform) {
+      return platform in ['YOUTUBE_SHORTS', 'INSTAGRAM_REEL', 'UPLOADED_CLIP'];
+    }
+
+    function isValidBlueprint(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.sourcePlatform is string && isValidPlatform(data.sourcePlatform) &&
+             (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 500)) &&
+             data.totalDurationMs is int && data.totalDurationMs > 0 && data.totalDurationMs <= 300000 &&
+             data.aspectRatio is string && data.aspectRatio.size() >= 1 && data.aspectRatio.size() <= 20 &&
+             data.pacingStyle is string && data.pacingStyle.size() >= 1 && data.pacingStyle.size() <= 80 &&
+             data.estimatedBpm is int && data.estimatedBpm >= 40 && data.estimatedBpm <= 240 &&
+             data.hookStrategy is string && data.hookStrategy.size() >= 1 && data.hookStrategy.size() <= 400 &&
+             data.colorGradingProfile is string && data.colorGradingProfile.size() >= 1 && data.colorGradingProfile.size() <= 240 &&
+             data.audioCueSummary is string && data.audioCueSummary.size() >= 1 && data.audioCueSummary.size() <= 300 &&
+             data.captionStyle is string && data.captionStyle.size() >= 1 && data.captionStyle.size() <= 240 &&
+             data.overallSummary is string && data.overallSummary.size() >= 1 && data.overallSummary.size() <= 800 &&
+             data.shots is list && data.shots.size() >= 1 && data.shots.size() <= 30 &&
+             data.shots[0] is map &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidProjectStatus(status) {
+      return status in ['DRAFT', 'READY', 'EXPORTED'];
+    }
+
+    function isValidColorMood(mood) {
+      return mood in ['NEUTRAL', 'WARM_POP', 'COOL_CINEMA', 'HIGH_CONTRAST'];
+    }
+
+    function isValidCaptionPlacement(placement) {
+      return placement in ['TOP', 'CENTER', 'BOTTOM'];
+    }
+
+    function isValidProject(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.blueprintId is string && data.blueprintId.size() >= 1 && data.blueprintId.size() <= 128 &&
+             data.blueprintTitle is string && data.blueprintTitle.size() >= 1 && data.blueprintTitle.size() <= 120 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.userTopic is string && data.userTopic.size() <= 300 &&
+             data.status is string && isValidProjectStatus(data.status) &&
+             data.colorMood is string && isValidColorMood(data.colorMood) &&
+             data.captionPlacement is string && isValidCaptionPlacement(data.captionPlacement) &&
+             data.slots is list && data.slots.size() >= 1 && data.slots.size() <= 30 &&
+             data.slots[0] is map &&
+             (!('lastExportedUri' in data) || (data.lastExportedUri is string && data.lastExportedUri.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/blueprints/{blueprintId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(blueprintId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(blueprintId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'sourcePlatform', 'totalDurationMs',
+                         'aspectRatio', 'pacingStyle', 'estimatedBpm', 'hookStrategy',
+                         'colorGradingProfile', 'audioCueSummary', 'captionStyle',
+                         'overallSummary', 'shots', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'sourcePlatform', 'sourceUrl', 'totalDurationMs',
+                         'aspectRatio', 'pacingStyle', 'estimatedBpm', 'hookStrategy',
+                         'colorGradingProfile', 'audioCueSummary', 'captionStyle',
+                         'overallSummary', 'shots', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBlueprint(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(blueprintId) &&
+                       isValidBlueprint(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'shots', 'updatedAt'
+                       ]);
+    }
+
+    match /users/{userId}/projects/{projectId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(projectId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(projectId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'blueprintId', 'blueprintTitle', 'title',
+                         'userTopic', 'status', 'colorMood', 'captionPlacement',
+                         'slots', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'blueprintId', 'blueprintTitle', 'title',
+                         'userTopic', 'status', 'colorMood', 'captionPlacement',
+                         'slots', 'lastExportedUri', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidProject(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(projectId) &&
+                       isValidProject(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().blueprintId == existing().blueprintId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'slots', 'colorMood', 'captionPlacement', 'status', 'updatedAt'
+                         ]) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'status', 'lastExportedUri', 'updatedAt'
+                         ])
+                       );
+    }
+  }
+}

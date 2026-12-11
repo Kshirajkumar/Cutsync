@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">CutSync</string>
+    <string name="auth_headline">Decode Viral Pacing. Cut Your Own.</string>
+    <string name="auth_subheadline">Analyze any YouTube Short or Reel clip with AI, map your footage to exact beats, and export a 9:16 MP4 on device.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_analyze">Analyze</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_library">Library</string>
+    <string name="analyze_title">Decode Editing DNA</string>
+    <string name="analyze_hint">Paste YouTube Shorts or Instagram Reel link</string>
+    <string name="analyze_button">Analyze Style</string>
+    <string name="pick_reference_clip">Pick Reference Video</string>
+    <string name="recreate_cta">Recreate With My Clips</string>
+    <string name="save_blueprint_cta">Save Blueprint</string>
+    <string name="export_mp4_cta">Export 9:16 MP4</string>
+    <string name="sign_out">Sign out</string>
+</resources>
